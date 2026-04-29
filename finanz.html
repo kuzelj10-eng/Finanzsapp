@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Finanz-Manager Pro</title>
+    <style>
+        :root { --in-color: #27ae60; --out-color: #e74c3c; --save-color: #3498db; --bg: #f4f7f6; --primary: #2c3e50; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); margin: 0; padding: 10px; }
+        .container { max-width: 500px; margin: auto; }
+        
+        .header-card { background: var(--primary); color: white; border-radius: 15px; padding: 20px; text-align: center; margin-bottom: 15px; position: sticky; top: 0; z-index: 100; box-shadow: 0 4px 10px rgba(0,0,0,0.2); }
+        .balance-val { font-size: 2.2rem; font-weight: bold; display: block; color: #2ecc71; margin: 5px 0; }
+        
+        .input-group { background: white; padding: 15px; border-radius: 12px; margin-bottom: 15px; box-shadow: 0 2px 8px rgba(0,0,0,0.05); }
+        .input-row { display: flex; gap: 8px; margin-top: 10px; }
+        input { padding: 12px; border-radius: 8px; border: 1px solid #ddd; font-size: 16px; width: 100%; box-sizing: border-box; }
+        button { cursor: pointer; border-radius: 8px; border: none; font-weight: bold; font-size: 16px; transition: 0.2s; }
+        .btn-add { background: var(--primary); color: white; padding: 0 20px; min-height: 44px; }
+
+        .section { background: white; border-radius: 12px; padding: 15px; margin-bottom: 15px; }
+        .section h2 { margin-top: 0; font-size: 1.1rem; border-bottom: 2px solid #eee; padding-bottom: 8px; color: var(--primary); }
+        
+        .item { display: flex; align-items: center; padding: 12px 0; border-bottom: 1px solid #f9f9f9; -webkit-tap-highlight-color: transparent; }
+        .item.checked { opacity: 0.4; background: #f0f0f0; border-radius: 8px; }
+        
+        .checkbox { width: 24px; height: 24px; margin-right: 12px; flex-shrink: 0; }
+        .info { flex-grow: 1; overflow: hidden; }
+        .info strong { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .amount { font-weight: bold; flex-shrink: 0; margin-left: 10px; }
+        
+        .extra-item { display: flex; justify-content: space-between; align-items: center; background: #fff5f5; padding: 10px; border-radius: 8px; margin-bottom: 8px; }
+        .btn-del { color: var(--out-color); background: none; font-size: 1.5rem; padding: 0 10px; }
+
+        .in { color: var(--in-color); } .out { color: var(--out-color); } .save { color: var(--save-color); }
+        .reset-area { padding: 20px 0 40px; }
+        .btn-reset { width: 100%; padding: 15px; background: #bdc3c7; border: none; border-radius: 12px; color: white; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="header-card">
+        <small>Verfügbares Geld</small>
+        <span class="balance-val" id="display-balance">0,00 €</span>
+        <div id="date-info" style="font-size: 0.85rem; opacity: 0.8;"></div>
+    </div>
+
+    <div class="input-group">
+        <label><strong>1. Planung</strong></label>
+        <div class="input-row">
+            <input type="number" id="start-balance" placeholder="Start €" oninput="updateAll()">
+            <input type="date" id="date-picker" onchange="updateAll()">
+        </div>
+    </div>
+
+    <div class="input-group">
+        <label><strong>2. Ausgaben (Einkauf/Extra)</strong></label>
+        <div class="input-row">
+            <input type="text" id="extra-name" placeholder="Wo?" style="flex: 2;">
+            <input type="number" id="extra-amount" placeholder="€" style="flex: 1.2;">
+            <button class="btn-add" onclick="addExtra()">OK</button>
+        </div>
+        <div id="extra-list" style="margin-top: 15px;"></div>
+    </div>
+
+    <div class="section"><h2 class="in">💰 Einnahmen</h2><div id="list-in"></div></div>
+    <div class="section"><h2 class="out">📉 Fixkosten</h2><div id="list-out"></div></div>
+    <div class="section"><h2 class="save">🛡️ Sparen</h2><div id="list-save"></div></div>
+
+    <div class="reset-area">
+        <button class="btn-reset" onclick="resetAll()">Monats-Reset (Häkchen & Extras löschen)</button>
+    </div>
+</div>
+
+<script>
+    const fixData = [
+        { id: 1, cat: 'out', day: 1, title: "Miete, Garage, Strom", amt: 1069 },
+        { id: 2, cat: 'out', day: 1, title: "Auto, Internet, Jetimi", amt: 397 },
+        { id: 3, cat: 'in', day: 3, title: "Kindergeld", amt: 520 },
+        { id: 4, cat: 'save', day: 3, title: "Notgroschen Transfer", amt: 800 },
+        { id: 5, cat: 'in', day: 13, title: "Lohn Frau", amt: 600 },
+        { id: 6, cat: 'out', day: 13, title: "1&1 Handyverträge", amt: 100 },
+        { id: 7, cat: 'out', day: 15, title: "HUK Versicherung", amt: 100 },
+        { id: 8, cat: 'in', day: 26, title: "Lohn Mann", amt: 2534 },
+        { id: 9, cat: 'in', day: 29, title: "Pflegegeld", amt: 800 }
+    ];
+
+    let extras = JSON.parse(localStorage.getItem('extras-list')) || [];
+
+    function updateAll() {
+        let balance = parseFloat(document.getElementById('start-balance').value) || 0;
+        const containers = { in: document.getElementById('list-in'), out: document.getElementById('list-out'), save: document.getElementById('list-save') };
+        Object.values(containers).forEach(c => c.innerHTML = "");
+
+        fixData.sort((a,b) => a.day - b.day).forEach(item => {
+            const isChecked = localStorage.getItem('checked-' + item.id) === 'true';
+            if (isChecked) {
+                if (item.cat === 'in') balance += item.amt;
+                else balance -= item.amt;
+            }
+            containers[item.cat].innerHTML += `
+                <div class="item ${isChecked ? 'checked' : ''}" onclick="toggle(${item.id})">
+                    <input type="checkbox" class="checkbox" ${isChecked ? 'checked' : ''}>
+                    <div class="info"><strong>${item.title}</strong><small>Tag ${item.day}</small></div>
+                    <div class="amount ${item.cat}">${item.cat === 'in' ? '+' : '-'} ${item.amt}€</div>
+                </div>`;
+        });
+
+        const extraListCont = document.getElementById('extra-list');
+        extraListCont.innerHTML = "";
+        extras.forEach((ex, index) => {
+            balance -= ex.amount;
+            extraListCont.innerHTML += `
+                <div class="extra-item">
+                    <span>${ex.name}</span>
+                    <span><strong>-${ex.amount.toFixed(2)}€</strong> <button class="btn-del" onclick="event.stopPropagation(); delExtra(${index})">×</button></span>
+                </div>`;
+        });
+
+        const disp = document.getElementById('display-balance');
+        disp.innerText = balance.toLocaleString('de-DE', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + " €";
+        disp.style.color = balance < 0 ? "#ff7675" : "#2ecc71";
+        document.getElementById('date-info').innerText = "Stand: " + new Date(document.getElementById('date-picker').value).toLocaleDateString('de-DE');
+    }
+
+    function addExtra() {
+        const nameInput = document.getElementById('extra-name');
+        const amtInput = document.getElementById('extra-amount');
+        const amt = parseFloat(amtInput.value);
+        if (amt > 0) {
+            extras.push({ name: nameInput.value || "Einkauf", amount: amt });
+            localStorage.setItem('extras-list', JSON.stringify(extras));
+            nameInput.value = "";
+            amtInput.value = "";
+            updateAll();
+        }
+    }
+
+    function delExtra(index) {
+        extras.splice(index, 1);
+        localStorage.setItem('extras-list', JSON.stringify(extras));
+        updateAll();
+    }
+
+    function toggle(id) {
+        const key = 'checked-' + id;
+        const val = localStorage.getItem(key) === 'true';
+        localStorage.setItem(key, !val);
+        updateAll();
+    }
+
+    function resetAll() {
+        if(confirm("Häkchen und Extra-Ausgaben löschen?")) {
+            fixData.forEach(item => localStorage.removeItem('checked-' + item.id));
+            extras = [];
+            localStorage.removeItem('extras-list');
+            updateAll();
+        }
+    }
+
+    document.getElementById('date-picker').valueAsDate = new Date();
+    updateAll();
+</script>
+</body>
+</html>
